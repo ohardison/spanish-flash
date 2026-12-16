@@ -33,7 +33,23 @@ function shuffleArray(arr) {
 function regenerateDisplayOrder(preserveLogicalIndex) {
   // preserveLogicalIndex: an index in flashcards (logical index) to keep as the current displayed card
   if (!flashcards || flashcards.length === 0) { displayOrder = null; currentIndex = 0; return; }
-  const indices = flashcards.map((_, i) => i);
+  
+  let indices = flashcards.map((_, i) => i);
+  
+  // Apply word/phrase filter
+  if (reviewFilter !== 'all') {
+    indices = indices.filter(i => {
+      const isWord = isSpanishWord(flashcards[i].spanish);
+      return reviewFilter === 'words' ? isWord : !isWord;
+    });
+  }
+
+  if (indices.length === 0) {
+    displayOrder = null;
+    currentIndex = 0;
+    return;
+  }
+
   displayOrder = shuffleArray(indices);
   if (typeof preserveLogicalIndex === 'number') {
     const pos = displayOrder.indexOf(preserveLogicalIndex);
@@ -65,8 +81,26 @@ function ensureSpanishQuestionMark(s) {
 
 // Mode & test state
 let mode = 'review'; // 'review', 'test', 'edit'
+let reviewFilter = 'all'; // 'all', 'words', 'phrases'
 let testYesCount = 0;
 let testNoCount = 0;
+
+// Helper: Determine if a Spanish entry is a "word" (single word, noun with article, or verb)
+function isSpanishWord(s) {
+  if (!s || typeof s !== 'string') return false;
+  const t = s.replace(/^[¿¡]/, '').trim();
+  const parts = t.split(/\s+/);
+  // Single word (e.g. noun, adjective, verb like "hablar", "comer", "lavarse")
+  if (parts.length === 1) return true;
+  // Article + noun (e.g. "el perro", "una casa") or reflexive pronoun + verb (e.g. "se llama", "me gusta")
+  if (parts.length === 2) {
+    const firstWord = parts[0].toLowerCase();
+    const articles = ['el', 'la', 'los', 'las', 'un', 'una', 'unos', 'unas'];
+    const reflexivePronouns = ['me', 'te', 'se', 'nos', 'os'];
+    return articles.includes(firstWord) || reflexivePronouns.includes(firstWord);
+  }
+  return false;
+}
 
 // Initialize: fetch config from server and setup supabase client if configured
 window.onload = async function() {
@@ -412,14 +446,14 @@ async function deleteCard() {
     if (error) { console.error('delete error', error); return; }
     // remove locally
     // currentIndex here is position within displayOrder; map to logical index if needed
-    const logicalIndex = (displayOrder && Array.isArray(displayOrder) && displayOrder.length === flashcards.length)
+    const logicalIndex = (displayOrder && Array.isArray(displayOrder))
       ? displayOrder[currentIndex]
       : currentIndex;
     // remove by logical index
     flashcards.splice(logicalIndex, 1);
   } else {
     // local fallback
-    const logicalIndex = (displayOrder && Array.isArray(displayOrder) && displayOrder.length === flashcards.length)
+    const logicalIndex = (displayOrder && Array.isArray(displayOrder))
       ? displayOrder[currentIndex]
       : currentIndex;
     flashcards.splice(logicalIndex, 1);
@@ -507,7 +541,7 @@ function flipCard() {
 
   // Auto-play audio when flipped to Spanish (back side)
   if (isFlipped && flashcards.length > 0) {
-    const logicalIndex = (displayOrder && Array.isArray(displayOrder) && displayOrder.length === flashcards.length)
+    const logicalIndex = (displayOrder && Array.isArray(displayOrder))
       ? displayOrder[currentIndex]
       : currentIndex;
     const card = flashcards[logicalIndex];
@@ -532,15 +566,16 @@ function displayCard() {
   const audioBtn = document.getElementById('audioBtn');
   const cardBackText = document.getElementById('cardBackText');
 
-  if (!flashcards || flashcards.length === 0) {
-    document.getElementById('cardFront').innerText = 'Add a word to start';
+  if (!flashcards || flashcards.length === 0 || !displayOrder || displayOrder.length === 0) {
+    const msg = (!flashcards || flashcards.length === 0) ? 'Add a word to start' : 'No cards match the filter';
+    document.getElementById('cardFront').innerText = msg;
     if (cardBackText) cardBackText.innerText = '-';
     if (audioBtn) audioBtn.style.display = 'none';
     return;
   }
 
   // map currentIndex (position in displayOrder) to the logical flashcards array index
-  const logicalIndex = (displayOrder && Array.isArray(displayOrder) && displayOrder.length === flashcards.length)
+  const logicalIndex = (displayOrder && Array.isArray(displayOrder))
     ? displayOrder[currentIndex]
     : currentIndex;
 
@@ -596,7 +631,7 @@ function registerTestResult(gotItRight) {
   } else {
     testNoCount++;
     // Add current card to missed list
-    const logicalIndex = (displayOrder && Array.isArray(displayOrder) && displayOrder.length === flashcards.length)
+    const logicalIndex = (displayOrder && Array.isArray(displayOrder))
       ? displayOrder[currentIndex]
       : currentIndex;
     missedCards.push(flashcards[logicalIndex]);
@@ -648,6 +683,7 @@ function setMode(newMode) {
   const testStatsEl = document.getElementById('testStats');
   const testControlsEl = document.getElementById('testControls');
   const testReportEl = document.getElementById('testReport');
+  const filterBoxEl = document.getElementById('filterBox');
   const navBottomEl = document.getElementById('navBottom');
   const prevBtn = document.getElementById('prevBtn');
   const nextBtn = document.getElementById('nextBtn');
@@ -671,6 +707,7 @@ function setMode(newMode) {
   if (testStatsEl) testStatsEl.style.display = (mode === 'test') ? 'block' : 'none';
   if (testControlsEl) testControlsEl.style.display = 'none'; // Ensure hidden until flip
   if (testReportEl) testReportEl.style.display = 'none'; // Ensure report is hidden
+  if (filterBoxEl) filterBoxEl.style.display = (mode === 'review' || mode === 'test') ? 'block' : 'none';
   
   // Navigation is hidden if in edit or test mode
   if (navBottomEl) {
@@ -681,6 +718,20 @@ function setMode(newMode) {
       }
   }
   
+  displayCard();
+}
+
+function setFilter(newFilter) {
+  reviewFilter = newFilter;
+  const filterAllBtn = document.getElementById('filterAllBtn');
+  const filterWordsBtn = document.getElementById('filterWordsBtn');
+  const filterPhrasesBtn = document.getElementById('filterPhrasesBtn');
+
+  if (filterAllBtn) filterAllBtn.classList.toggle('active', reviewFilter === 'all');
+  if (filterWordsBtn) filterWordsBtn.classList.toggle('active', reviewFilter === 'words');
+  if (filterPhrasesBtn) filterPhrasesBtn.classList.toggle('active', reviewFilter === 'phrases');
+
+  regenerateDisplayOrder();
   displayCard();
 }
 
@@ -701,6 +752,10 @@ function wireUi() {
   const btnNo = document.getElementById('btnNo');
   const btnEnd = document.getElementById('btnEnd');
   const btnRestart = document.getElementById('btnRestart');
+
+  const filterAll = document.getElementById('filterAllBtn');
+  const filterWords = document.getElementById('filterWordsBtn');
+  const filterPhrases = document.getElementById('filterPhrasesBtn');
 
   if (btnSignUp) btnSignUp.addEventListener('click', () => { try { supabaseSignUp(); } catch(e){console.error(e);} });
   if (btnSignIn) btnSignIn.addEventListener('click', () => { try { supabaseSignIn(); } catch(e){console.error(e);} });
@@ -729,6 +784,10 @@ function wireUi() {
   if (btnNo) btnNo.addEventListener('click', () => registerTestResult(false));
   if (btnEnd) btnEnd.addEventListener('click', () => endTest());
   if (btnRestart) btnRestart.addEventListener('click', () => restartTest());
+
+  if (filterAll) filterAll.addEventListener('click', () => setFilter('all'));
+  if (filterWords) filterWords.addEventListener('click', () => setFilter('words'));
+  if (filterPhrases) filterPhrases.addEventListener('click', () => setFilter('phrases'));
 
   // Audio button playback
   const audioBtn = document.getElementById('audioBtn');

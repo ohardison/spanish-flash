@@ -34,6 +34,13 @@
       <button id="modeEditBtn">Edit</button>
     </div>
 
+    <!-- Filter Box (visible in Review/Test modes) -->
+    <div id="filterBox" class="mode-box" style="display: none; margin-top: -8px; margin-bottom: 16px;">
+      <button id="filterAllBtn" class="active">All</button>
+      <button id="filterWordsBtn">Word Challenges</button>
+      <button id="filterPhrasesBtn">Phrase Challenges</button>
+    </div>
+
     <!-- Flashcard Display (always visible) -->
     <div class="flashcard">
         <div class="card-inner" id="cardInner">
@@ -60,7 +67,7 @@
 
     <!-- Report Area (for Test mode) -->
     <div id="testReport" style="display:none; margin-top: 20px; border-top: 1px solid #ccc; padding-top: 10px;">
-      <h3>Missed Phrases</h3>
+      <h3>Missed Challenges</h3>
       <div id="missedPhrasesList"></div>
       <button id="btnRestart" style="background-color:#007bff; color:white; padding:10px 20px; border:none; border-radius:8px; margin-top: 15px;">Restart Test</button>
     </div>
